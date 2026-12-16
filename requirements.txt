@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+apscheduler
+beautifulsoup4
+pandas
+google-api-python-client
+google-auth
