@@ -2,6 +2,7 @@ import io
 import json
 import logging
 import os
+import ssl
 import threading
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -127,7 +128,8 @@ def save_parking_snapshot_to_drive(snapshot: pd.DataFrame) -> pd.DataFrame:
 def get_available_parking() -> pd.DataFrame:
     """여의도 1·3주차장의 현재 표시값을 가져옵니다."""
     req = Request(URL, headers={"User-Agent": "Mozilla/5.0"})
-    with urlopen(req, timeout=20) as response:
+    ssl_context = ssl._create_unverified_context()
+    with urlopen(req, timeout=20, context=ssl_context) as response:
         soup = BeautifulSoup(response.read(), "html.parser")
 
     checked_at = datetime.now(KST)
