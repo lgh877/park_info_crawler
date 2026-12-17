@@ -100,6 +100,7 @@ def save_parking_snapshot_to_drive(snapshot: pd.DataFrame) -> pd.DataFrame:
                 previous[column] = pd.to_datetime(
                     previous[column], format="mixed", utc=True
                 ).dt.tz_convert(KST)
+
             history = pd.concat([previous, snapshot], axis="index", ignore_index=True)
         else:
             history = snapshot.copy()
@@ -168,6 +169,7 @@ def get_available_parking() -> pd.DataFrame:
         number = raw_value.removesuffix("대").strip().replace(",", "")
         if name in observations:
             raise ValueError(f"{name}이 주차 현황 표에 중복되어 있습니다.")
+
         observations[name] = {
             "조회시각": checked_at,
             "정보제공시간": source_time,
@@ -185,9 +187,12 @@ def get_available_parking() -> pd.DataFrame:
     return result
 
 
-def collect_hourly_job(max_retries: int = 3, retry_delay: int = 10):
-    """정각 수집 실행 및 Google Drive 업로드 (실패 시 최대 3회 재시도)."""
-    scheduled_at = datetime.now(KST).replace(minute=0, second=0, microsecond=0)
+def collect_half_hourly_job(max_retries: int = 3, retry_delay: int = 10):
+    """30분 단위(00분, 30분) 수집 실행 및 Google Drive 업로드 (실패 시 최대 3회 재시도)."""
+    now = datetime.now(KST)
+    floored_minute = 0 if now.minute < 30 else 30
+    scheduled_at = now.replace(minute=floored_minute, second=0, microsecond=0)
+
     logger.info(f"[{scheduled_at:%Y-%m-%d %H:%M} KST] 주차 현황 수집 시작")
 
     for attempt in range(1, max_retries + 1):
@@ -218,30 +223,31 @@ def collect_hourly_job(max_retries: int = 3, retry_delay: int = 10):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     scheduler.add_job(
-        collect_hourly_job,
-        trigger=CronTrigger(minute=0, second=0, timezone=KST),
-        id="yeouido_parking_hourly",
+        collect_half_hourly_job,
+        trigger=CronTrigger(minute="0,30", second=0, timezone=KST),
+        id="yeouido_parking_30min",
         replace_existing=True,
         max_instances=1,
         misfire_grace_time=300,
     )
     scheduler.start()
-    logger.info("스케줄러 시작됨 (Google Drive 연동 모드)")
+    logger.info("스케줄러 시작됨 (30분 단위 / Google Drive 연동 모드)")
     yield
     scheduler.shutdown(wait=True)
     logger.info("스케줄러 종료됨")
 
 
-app = FastAPI(title="여의도 한강공원 주차장 수집 API (Google Drive)", lifespan=lifespan)
+app = FastAPI(title="여의도 한강공원 주차장 수집 API (30분 단위 / Google Drive)", lifespan=lifespan)
 
 
 @app.get("/")
 @app.get("/health")
 def health_check():
     """서버 상태 및 다음 스케줄 확인 (무료 서버 슬립 방지용 핑 엔드포인트 겸용)"""
-    job = scheduler.get_job("yeouido_parking_hourly")
+    job = scheduler.get_job("yeouido_parking_30min")
     return {
         "status": "running",
+        "interval": "30min",
         "storage": "google_drive",
         "filename": CSV_FILENAME,
         "next_run_time": job.next_run_time.isoformat() if job and job.next_run_time else None,
@@ -260,12 +266,12 @@ def fetch_current_parking():
 
 @app.post("/parking/collect")
 def trigger_collect(x_cron_secret: str | None = Header(default=None)):
-    """외부 크론(cron-job.org) 또는 수동 호출로 정각 수집 및 Google Drive 저장 실행"""
+    """외부 크론(cron-job.org) 또는 수동 호출로 30분 단위 수집 및 Google Drive 저장 실행"""
     if CRON_SECRET and x_cron_secret != CRON_SECRET:
         raise HTTPException(status_code=401, detail="유효하지 않은 인증 토큰입니다.")
 
     try:
-        snapshot = collect_hourly_job()
+        snapshot = collect_half_hourly_job()
         return {
             "message": "Google Drive 저장 완료",
             "data": snapshot.astype(object).where(pd.notna(snapshot), None).to_dict(orient="records"),
