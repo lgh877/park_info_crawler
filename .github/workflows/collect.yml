@@ -1,10 +1,7 @@
 name: Collect Yeouido Parking Data
 
 on:
-  schedule:
-    # 정각/30분 병목을 피해 매시 7분, 37분에 실행
-    - cron: "7,37 * * * *"
-  workflow_dispatch: # GitHub 웹 화면에서 수동으로 즉시 실행해 볼 수 있는 버튼 추가
+  workflow_dispatch:
 
 jobs:
   collect:
