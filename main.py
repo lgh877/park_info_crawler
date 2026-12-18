@@ -187,7 +187,7 @@ def get_available_parking() -> pd.DataFrame:
     return result
 
 
-def collect_half_hourly_job(max_retries: int = 3, retry_delay: int = 10):
+def collect_hourly_job(max_retries: int = 3, retry_delay: int = 10):
     """30분 단위(00분, 30분) 수집 실행 및 Google Drive 업로드 (실패 시 최대 3회 재시도)."""
     now = datetime.now(KST)
     floored_minute = 0 if now.minute < 30 else 30
@@ -223,7 +223,7 @@ def collect_half_hourly_job(max_retries: int = 3, retry_delay: int = 10):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     scheduler.add_job(
-        collect_half_hourly_job,
+        collect_hourly_job,
         trigger=CronTrigger(minute="0,30", second=0, timezone=KST),
         id="yeouido_parking_30min",
         replace_existing=True,
@@ -271,7 +271,7 @@ def trigger_collect(x_cron_secret: str | None = Header(default=None)):
         raise HTTPException(status_code=401, detail="유효하지 않은 인증 토큰입니다.")
 
     try:
-        snapshot = collect_half_hourly_job()
+        snapshot = collect_hourly_job()
         return {
             "message": "Google Drive 저장 완료",
             "data": snapshot.astype(object).where(pd.notna(snapshot), None).to_dict(orient="records"),
