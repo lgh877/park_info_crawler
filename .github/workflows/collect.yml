@@ -3,7 +3,7 @@ name: Collect Yeouido Parking Data
 on:
   schedule:
     # 매시 정각 실행 (UTC 기준 매시 0분 = KST 기준 매시 0분)
-    - cron: "0 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch: # GitHub 웹 화면에서 수동으로 즉시 실행해 볼 수 있는 버튼 추가
 
 jobs:
