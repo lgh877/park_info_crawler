@@ -187,7 +187,7 @@ def get_available_parking() -> pd.DataFrame:
     return result
 
 
-def collect_hourly_job(max_retries: int = 3, retry_delay: int = 10):
+def collect_hourly_job(max_retries: int = 10, retry_delay: int = 50):
     """30분 단위(00분, 30분) 수집 실행 및 Google Drive 업로드 (실패 시 최대 3회 재시도)."""
     now = datetime.now(KST)
     floored_minute = 0 if now.minute < 30 else 30
